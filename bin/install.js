@@ -46,6 +46,19 @@ function ensureDir(dir) {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 }
 
+// True when a hook command already runs the given script. Expands the forms a
+// shell would (~, $HOME, $CLAUDE_PROJECT_DIR) and ignores quoting and slash
+// direction, so hand-edited but working commands count.
+function commandRunsScript(command, script) {
+  const home = require("os").homedir();
+  const plain = (s) => s.replace(/["']/g, "").replace(/\\/g, "/");
+  const expanded = command
+    .replace(/(^|\s)~(?=[\\/])/g, (_, lead) => lead + home)
+    .replace(/\$HOME\b|\$\{HOME\}/g, () => home)
+    .replace(/\$CLAUDE_PROJECT_DIR\b|\$\{CLAUDE_PROJECT_DIR\}/g, () => process.cwd());
+  return plain(expanded).includes(plain(script));
+}
+
 // ─── Main ──────────────────────────────────────────────────────────────────
 
 async function main() {
@@ -161,19 +174,24 @@ async function main() {
     // One cross-platform Node hook; the old bash/.sh variant is retired.
     const hookScript = path.join(installDir, "hooks", "ckw-session-init.js");
     const hookCmd = `node "${hookScript}"`;
-    const alreadyRegistered = settings.hooks.SessionStart.some(
-      (entry) =>
-        entry.hooks &&
-        entry.hooks.some((h) => h.command && h.command.includes("ckw-session-init"))
+    const ckwHooks = settings.hooks.SessionStart.flatMap((entry) => entry.hooks || []).filter(
+      (h) => h.command && h.command.includes("ckw-session-init")
     );
+    // Entries left by an older version: the retired .sh script, or a path this
+    // install didn't populate. Repoint them in place so upgrades run the new hook.
+    const outdated = ckwHooks.filter((h) => !commandRunsScript(h.command, hookScript));
 
-    if (!alreadyRegistered) {
+    if (ckwHooks.length === 0) {
       settings.hooks.SessionStart.push({
         matcher: "startup|resume",
         hooks: [{ type: "command", command: hookCmd }],
       });
       fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
       console.log(`  ✓ SessionStart hook registered → ${settingsPath}`);
+    } else if (outdated.length > 0) {
+      for (const h of outdated) h.command = hookCmd;
+      fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
+      console.log(`  ✓ SessionStart hook updated from an older version → ${settingsPath}`);
     } else {
       console.log(`  ○ SessionStart hook already registered`);
     }

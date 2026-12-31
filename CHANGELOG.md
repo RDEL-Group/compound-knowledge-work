@@ -27,6 +27,9 @@ behaves exactly as in 1.0.1.
 - Agents declare `model:` in frontmatter: executor runs on `sonnet`; scoper, planner, researcher, reviewer, stress reviewer, and compounder on `opus`.
 - Planner lists the right voice, style, and audience files in each task's Context to Load, and the executor drafts under them silently and runs the STYLE file's mechanical checks before handing back; with no `voice/` folder, planning, drafting, review, and compounding behave exactly as before.
 
+### Fixed
+- Upgrading from 1.0.0 now replaces the old SessionStart hook in `settings.json`. The installer used to treat the retired `ckw-session-init.sh` entry, or a path it never installed to, as already registered and leave it in place. Working custom commands are still left alone.
+
 ## [1.0.1] - 2026-07-06
 
 Outside-adopter hardening sprint — fixes the install, import, review, and Proof
